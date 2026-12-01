@@ -45,7 +45,7 @@ export default async function SteelRatesPage() {
     { grade_id: gradeId ?? -1, city_id: cityId ?? -1, status: "published" },
     featured.pricePerTon
   );
-  const lastUpdated = computeLastUpdatedLabel(steelRates.map((r) => r.effectiveAt));
+  const lastUpdated = computeLastUpdatedLabel(steelRates.map((r) => r.publishedAt));
 
   return (
     <>

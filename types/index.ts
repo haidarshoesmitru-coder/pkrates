@@ -16,6 +16,7 @@ export interface GoldCityRate {
   trend: TrendDirection;
   sparkline: number[];
   effectiveAt: string;
+  publishedAt: string;
 }
 
 /** Mirrors GoldCityRate's shape exactly; Silver is quoted by
@@ -30,6 +31,7 @@ export interface SilverCityRate {
   trend: TrendDirection;
   sparkline: number[];
   effectiveAt: string;
+  publishedAt: string;
 }
 
 export interface CurrencyRate {
@@ -43,6 +45,7 @@ export interface CurrencyRate {
   changePercent: number;
   trend: TrendDirection;
   effectiveAt: string;
+  publishedAt: string;
   sourceName: string;
 }
 
@@ -54,6 +57,7 @@ export interface FuelPrice {
   trend: TrendDirection;
   effectiveFrom: string;
   effectiveAt: string;
+  publishedAt: string;
   nextReviewEstimate: string;
 }
 
@@ -65,6 +69,7 @@ export interface CementCityRate {
   trend: TrendDirection;
   sparkline: number[];
   effectiveAt: string;
+  publishedAt: string;
 }
 
 export interface SteelCityRate {
@@ -76,6 +81,7 @@ export interface SteelCityRate {
   trend: TrendDirection;
   sparkline: number[];
   effectiveAt: string;
+  publishedAt: string;
 }
 
 export interface CryptoRate {

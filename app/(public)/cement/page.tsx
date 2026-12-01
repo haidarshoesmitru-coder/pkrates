@@ -45,7 +45,7 @@ export default async function CementRatesPage() {
     { brand_id: brandId ?? -1, city_id: cityId ?? -1, status: "published" },
     featured.pricePerBag
   );
-  const lastUpdated = computeLastUpdatedLabel(cementRates.map((r) => r.effectiveAt));
+  const lastUpdated = computeLastUpdatedLabel(cementRates.map((r) => r.publishedAt));
 
   return (
     <>

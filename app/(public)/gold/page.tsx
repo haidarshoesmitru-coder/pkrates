@@ -45,7 +45,7 @@ export default async function GoldRatesPage() {
     { karat_id: karat24Id ?? -1, city_id: karachiId ?? -1, status: "published" },
     goldRates[0].karat24
   );
-  const lastUpdated = computeLastUpdatedLabel(goldRates.map((r) => r.effectiveAt));
+  const lastUpdated = computeLastUpdatedLabel(goldRates.map((r) => r.publishedAt));
 
   return (
     <>

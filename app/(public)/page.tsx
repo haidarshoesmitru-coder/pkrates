@@ -37,13 +37,13 @@ export default async function HomePage() {
   ]);
 
   const lastUpdated = computeLastUpdatedLabel([
-    ...goldRates.map((r) => r.effectiveAt),
-    ...silverRates.map((r) => r.effectiveAt),
-    ...currencyRates.map((r) => r.effectiveAt),
-    ...fuelPrices.map((r) => r.effectiveAt),
+    ...goldRates.map((r) => r.publishedAt),
+    ...silverRates.map((r) => r.publishedAt),
+    ...currencyRates.map((r) => r.publishedAt),
+    ...fuelPrices.map((r) => r.publishedAt),
     ...cryptoRates.map((r) => r.effectiveAt),
-    ...cementRates.map((r) => r.effectiveAt),
-    ...steelRates.map((r) => r.effectiveAt),
+    ...cementRates.map((r) => r.publishedAt),
+    ...steelRates.map((r) => r.publishedAt),
   ]);
 
   const karat24Id = karats.find((k) => k.label === "24K")?.id;

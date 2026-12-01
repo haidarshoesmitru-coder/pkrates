@@ -61,8 +61,8 @@ export default async function CurrencyRatesPage() {
     currencyRates[0].openSell
   );
   const lastUpdated = computeLastUpdatedLabel([
-    ...currencyRates.map((r) => r.effectiveAt),
-    ...interbankRates.map((r) => r.effectiveAt),
+    ...currencyRates.map((r) => r.publishedAt),
+    ...interbankRates.map((r) => r.publishedAt),
   ]);
 
   return (

@@ -42,18 +42,18 @@ function computeTrendFromHistory(history: number[]): {
  * `never` and break every `.filter()`/`.map()`/`.find()` access on
  * it, which is what was happening here before this fix.
  */
-interface CurrentGoldRateRow { city_id: number; karat_id: number; rate_per_tola: number; effective_at: string }
+interface CurrentGoldRateRow { id: string; city_id: number; karat_id: number; rate_per_tola: number; effective_at: string }
 interface GoldHistoryRow { city_id: number; karat_id: number; rate_per_tola: number }
-interface CurrentSilverRateRow { city_id: number; purity_id: number; rate_per_tola: number; effective_at: string }
+interface CurrentSilverRateRow { id: string; city_id: number; purity_id: number; rate_per_tola: number; effective_at: string }
 interface SilverHistoryRow { city_id: number; purity_id: number; rate_per_tola: number }
-interface CurrentCurrencyRateRow { currency_id: number; rate_type: "interbank" | "open_market"; buy_rate: number; sell_rate: number; effective_at: string; source_id: string }
+interface CurrentCurrencyRateRow { id: string; currency_id: number; rate_type: "interbank" | "open_market"; buy_rate: number; sell_rate: number; effective_at: string; source_id: string }
 interface CurrencyHistoryRow { currency_id: number; rate_type: "interbank" | "open_market"; sell_rate: number }
-interface CurrentFuelPriceRow { fuel_type_id: number; price_per_liter: number; change_amount: number | null; effective_from: string }
+interface CurrentFuelPriceRow { id: string; fuel_type_id: number; price_per_liter: number; change_amount: number | null; effective_from: string }
 interface CurrentCryptoRateRow { coin_id: number; price_usd: number; price_pkr: number; effective_at: string }
 interface CryptoHistoryRow { coin_id: number; price_pkr: number }
-interface CurrentCementRateRow { brand_id: number; city_id: number; price_per_bag: number; effective_at: string }
+interface CurrentCementRateRow { id: string; brand_id: number; city_id: number; price_per_bag: number; effective_at: string }
 interface CementHistoryRow { brand_id: number; city_id: number; price_per_bag: number }
-interface CurrentSteelRateRow { grade_id: number; city_id: number; price_per_maund: number; price_per_ton: number; effective_at: string }
+interface CurrentSteelRateRow { id: string; grade_id: number; city_id: number; price_per_maund: number; price_per_ton: number; effective_at: string }
 interface SteelHistoryRow { grade_id: number; city_id: number; price_per_ton: number }
 
 // ---------------------------------------------------------------
@@ -77,6 +77,7 @@ export async function getGoldRates(): Promise<GoldCityRate[]> {
   if (historyErr) throw historyErr;
   const current = (currentData ?? []) as CurrentGoldRateRow[];
   const history = (historyData ?? []) as GoldHistoryRow[];
+  const publishedAtById = await getPublishedAtById(supabase, "gold_rates", current.map((r) => r.id));
 
   const karat24 = karats.find((k) => k.label === "24K");
   const karatByLabel = (cityId: number, label: string) => {
@@ -104,6 +105,7 @@ export async function getGoldRates(): Promise<GoldCityRate[]> {
         karat18: karatByLabel(city.id, "18K"),
         changeAmount, changePercent, trend, sparkline,
         effectiveAt,
+        publishedAt: latestTimestamp(cityRows.map((r) => publishedAtById.get(r.id))),
       };
     });
 }
@@ -129,6 +131,7 @@ export async function getSilverRates(): Promise<SilverCityRate[]> {
   if (historyErr) throw historyErr;
   const current = (currentData ?? []) as CurrentSilverRateRow[];
   const history = (historyData ?? []) as SilverHistoryRow[];
+  const publishedAtById = await getPublishedAtById(supabase, "silver_rates", current.map((r) => r.id));
 
   const fine999 = purities.find((p) => p.label === "999 Fine");
   const sterling925 = purities.find((p) => p.label === "925 Sterling");
@@ -153,6 +156,7 @@ export async function getSilverRates(): Promise<SilverCityRate[]> {
         sterling925: valueFor(city.id, sterling925?.id),
         changeAmount, changePercent, trend, sparkline,
         effectiveAt,
+        publishedAt: latestTimestamp(cityRows.map((r) => publishedAtById.get(r.id))),
       };
     });
 }
@@ -185,6 +189,7 @@ export async function getCurrencyRates(rateType: "interbank" | "open_market" = "
   if (sourcesErr) throw sourcesErr;
   const current = (currentData ?? []) as CurrentCurrencyRateRow[];
   const history = (historyData ?? []) as CurrencyHistoryRow[];
+  const publishedAtById = await getPublishedAtById(supabase, "currency_rates", current.map((r) => r.id));
   const sourceNameById = new Map(((sourcesData ?? []) as { id: string; name: string }[]).map((s) => [s.id, s.name]));
 
   return currencies
@@ -207,6 +212,10 @@ export async function getCurrencyRates(rateType: "interbank" | "open_market" = "
         openSell: openRow?.sell_rate ?? 0,
         changePercent, trend,
         effectiveAt: activeRow?.effective_at ?? "",
+        publishedAt: latestTimestamp([
+          interbankRow ? publishedAtById.get(interbankRow.id) : undefined,
+          openRow ? publishedAtById.get(openRow.id) : undefined,
+        ]),
         sourceName: (activeRow ? sourceNameById.get(activeRow.source_id) : undefined) ?? "Unknown",
       };
     });
@@ -223,6 +232,7 @@ export async function getFuelPrices(): Promise<FuelPrice[]> {
   ]);
   if (currentErr) throw currentErr;
   const current = (currentData ?? []) as CurrentFuelPriceRow[];
+  const publishedAtById = await getPublishedAtById(supabase, "fuel_prices", current.map((r) => r.id));
 
   return fuelTypes
     .filter((ft) => current.some((r) => r.fuel_type_id === ft.id))
@@ -241,6 +251,7 @@ export async function getFuelPrices(): Promise<FuelPrice[]> {
         trend: (changeAmount > 0 ? "up" : changeAmount < 0 ? "down" : "flat") as TrendDirection,
         effectiveFrom: effectiveDate.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
         effectiveAt: row.effective_from,
+        publishedAt: publishedAtById.get(row.id) ?? "",
         nextReviewEstimate: "Per next OGRA notification",
       };
     });
@@ -348,6 +359,7 @@ export async function getCementRates(): Promise<CementCityRate[]> {
   if (historyErr) throw historyErr;
   const current = (currentData ?? []) as CurrentCementRateRow[];
   const history = (historyData ?? []) as CementHistoryRow[];
+  const publishedAtById = await getPublishedAtById(supabase, "cement_rates", current.map((r) => r.id));
 
   return current.map((row) => {
     const brand = brands.find((b) => b.id === row.brand_id);
@@ -362,6 +374,7 @@ export async function getCementRates(): Promise<CementCityRate[]> {
       pricePerBag: row.price_per_bag,
       changePercent, trend, sparkline,
       effectiveAt: row.effective_at,
+      publishedAt: publishedAtById.get(row.id) ?? "",
     };
   });
 }
@@ -387,6 +400,7 @@ export async function getSteelRates(): Promise<SteelCityRate[]> {
   if (historyErr) throw historyErr;
   const current = (currentData ?? []) as CurrentSteelRateRow[];
   const history = (historyData ?? []) as SteelHistoryRow[];
+  const publishedAtById = await getPublishedAtById(supabase, "steel_rates", current.map((r) => r.id));
 
   return current.map((row) => {
     const grade = grades.find((g) => g.id === row.grade_id);
@@ -402,6 +416,7 @@ export async function getSteelRates(): Promise<SteelCityRate[]> {
       pricePerTon: row.price_per_ton,
       changePercent, trend, sparkline,
       effectiveAt: row.effective_at,
+      publishedAt: publishedAtById.get(row.id) ?? "",
     };
   });
 }
@@ -456,10 +471,36 @@ export async function getGoldHistoryByRange(): Promise<Record<string, Record<"1D
   return result;
 }
 
-/** Most recent `effective_at`/`effective_from` across every domain
- * that was actually queried — replaces the hardcoded `lastUpdated`
- * string. Callers pass whichever timestamps they already fetched
- * so this never issues its own extra query. */
+/**
+ * When a rate was actually published on the site: the fact row's
+ * `created_at`, looked up by the current-view row ids. The views
+ * only carry `effective_at`/`effective_from` — the date a rate takes
+ * effect, which can be in the future (OGRA notifies a day ahead) —
+ * so "Last updated" must never be computed from those. `created_at`
+ * is set by the approve/auto-feed insert, i.e. the moment the rate
+ * went live on the website.
+ */
+async function getPublishedAtById(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  table: "gold_rates" | "silver_rates" | "currency_rates" | "fuel_prices" | "cement_rates" | "steel_rates",
+  ids: string[],
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const { data, error } = await supabase.from(table).select("id, created_at").in("id", ids);
+  if (error) throw error;
+  return new Map(((data ?? []) as { id: string; created_at: string }[]).map((r) => [r.id, r.created_at]));
+}
+
+/** Latest of several ISO timestamps; "" when none is present. */
+function latestTimestamp(values: (string | undefined)[]): string {
+  return values.reduce<string>((latest, v) => (v && v > latest ? v : latest), "");
+}
+
+/** Most recent publish timestamp across every domain that was
+ * actually queried — replaces the hardcoded `lastUpdated` string.
+ * Callers pass publish timestamps (`publishedAt`), never effective
+ * dates, so this never issues its own extra query and never reads
+ * a time in the future. */
 export function computeLastUpdatedLabel(timestamps: string[]): string {
   const valid = timestamps.filter(Boolean).map((t) => new Date(t).getTime());
   if (valid.length === 0) return "Not yet available";

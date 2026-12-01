@@ -50,7 +50,7 @@ export default async function SilverRatesPage() {
     { purity_id: fine999Id ?? -1, city_id: karachiId ?? -1, status: "published" },
     silverRates[0].fine999
   );
-  const lastUpdated = computeLastUpdatedLabel(silverRates.map((r) => r.effectiveAt));
+  const lastUpdated = computeLastUpdatedLabel(silverRates.map((r) => r.publishedAt));
 
   return (
     <>
