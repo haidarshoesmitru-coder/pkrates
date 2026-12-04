@@ -1,10 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { submitRate, approveSubmission, rejectSubmission, toggleSourceAutoPublish, updateUserRole, submitPrizeBondWinners, approveWinnerSubmission, rejectWinnerSubmission, requireAdminUser, ADMIN_WRITE_ROLES } from "@/lib/data/admin";
 import { savePost, deletePost, type PostInput } from "@/lib/data/posts";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function signOutAction() {
   const supabase = await createSupabaseServerClient();
@@ -27,6 +28,30 @@ export async function approveSubmissionAction(domain: string, submissionId: stri
     await approveSubmission(domain, submissionId);
   } catch (err) {
     return { error: err instanceof Error ? err.message : "Approve failed." };
+  }
+  // Gold/silver publish path: the public pages read ONE shared
+  // cached board (getCachedGoldRates / getCachedSilverRates), and
+  // the board itself comes from the materialized view — which a
+  // manual approve otherwise leaves stale until the next 3-minute
+  // pg_cron refresh, while `revalidatePath` above is a no-op for
+  // these dynamic pages. So refresh the view NOW, then invalidate
+  // the board tag so the next render of EVERY page rebuilds from
+  // the fresh view. The safe refresh wrapper logs failures instead
+  // of throwing, and the try/catch keeps a refresh failure from
+  // ever turning a successful approve into an error — worst case
+  // the board still updates at the next cron tick + the cache's
+  // own 180s revalidate.
+  if (domain === "gold" || domain === "silver") {
+    const view = domain === "gold" ? "current_gold_rates" : "current_silver_rates";
+    const tag = domain === "gold" ? "gold-rates" : "silver-rates";
+    try {
+      const admin = createSupabaseAdminClient();
+      await admin.rpc("refresh_current_rate_view_safe", { view_name: view, triggered_by: "admin-approve" } as never);
+    } catch {
+      // Fall through to the tag invalidation below; the cron +
+      // cache safety nets still apply.
+    }
+    revalidateTag(tag);
   }
   revalidatePath(`/admin/${domain}`);
   revalidatePath(`/${domain}`);

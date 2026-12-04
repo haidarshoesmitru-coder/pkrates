@@ -13,7 +13,7 @@ import { CategoryGrid } from "@/components/home/category-grid";
 import { TrustSection } from "@/components/home/trust-section";
 import { NewsletterSection } from "@/components/home/newsletter-section";
 import {
-  getGoldRates, getSilverRates, getCurrencyRates, getFuelPrices, getCryptoRates,
+  getCachedGoldRates, getCachedSilverRates, getCurrencyRates, getFuelPrices, getCryptoRates,
   getCementRates, getSteelRates, getGoldHistoryByRange, computeLastUpdatedLabel,
 } from "@/lib/data/rates";
 import { getComparison } from "@/lib/data/history";
@@ -24,6 +24,13 @@ import { CATEGORY_META } from "@/lib/categories-static";
 import { formatPKR } from "@/lib/utils";
 import type { Mover, CategoryCard, TrendDirection } from "@/types";
 
+// The gold/silver boards are read through a shared cached reader
+// (getCachedGoldRates / getCachedSilverRates) that never touches
+// `cookies()` — so without this, Next would try to prerender this
+// page at build time and hang on the live data fetch. The page is
+// dynamic by design: every request reads the cached board.
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   try {
   const [
@@ -31,7 +38,7 @@ export default async function HomePage() {
     cementRates, steelRates, prizeBondDraws, goldHistoryByRange,
     activeSources, karats, cities,
   ] = await Promise.all([
-    getGoldRates(), getSilverRates(), getCurrencyRates("open_market"), getFuelPrices(), getCryptoRates(),
+    getCachedGoldRates(), getCachedSilverRates(), getCurrencyRates("open_market"), getFuelPrices(), getCryptoRates(),
     getCementRates(), getSteelRates(), getPrizeBondDraws(), getGoldHistoryByRange(),
     getActiveSources(), getGoldKarats(), getCities(),
   ]);

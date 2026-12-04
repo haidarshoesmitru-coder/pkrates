@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { DeltaBadge } from "@/components/shared/delta-badge";
 import { WatchlistButton } from "@/components/shared/watchlist-button";
 import { formatPKR } from "@/lib/utils";
-import { getGoldRates, computeLastUpdatedLabel } from "@/lib/data/rates";
+import { getCachedGoldRates, computeLastUpdatedLabel } from "@/lib/data/rates";
 import { getComparison } from "@/lib/data/history";
 import { getGoldKarats, getCities } from "@/lib/data/reference";
 import { goldFAQs } from "@/lib/faq-content";
@@ -20,9 +20,15 @@ export const metadata: Metadata = {
     "Live gold rates today across Karachi, Lahore, Islamabad, Peshawar and Quetta — 24K, 22K, 21K and 18K, per tola and per gram, verified against Sarafa Association boards.",
 };
 
+// Force-dynamic: the gold board is read through the shared cached
+// reader (getCachedGoldRates), which never touches `cookies()` —
+// without this, Next would try to prerender this page at build
+// time and hang on the live data fetch.
+export const dynamic = "force-dynamic";
+
 export default async function GoldRatesPage() {
   try {
-  const goldRates = await getGoldRates();
+  const goldRates = await getCachedGoldRates();
 
   if (goldRates.length === 0) {
     return (

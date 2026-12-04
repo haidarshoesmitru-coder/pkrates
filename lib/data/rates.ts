@@ -1,4 +1,5 @@
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { unstable_cache } from "next/cache";
+import { createSupabaseServerClient, createSupabaseAnonClient } from "@/lib/supabase/server";
 import {
   getCities, getGoldKarats, getSilverPurities, getCurrencies,
   getFuelTypes, getCryptoCoins, getCementBrands, getSteelGrades,
@@ -7,6 +8,12 @@ import type {
   GoldCityRate, SilverCityRate, CurrencyRate, FuelPrice, TrendDirection,
   CementCityRate, SteelCityRate, CryptoRate,
 } from "@/types";
+import type { Database } from "@/types/database";
+
+type CityRow = Database["public"]["Tables"]["cities"]["Row"];
+type GoldKaratRow = Database["public"]["Tables"]["gold_karats"]["Row"];
+type SilverPurityRow = Database["public"]["Tables"]["silver_purities"]["Row"];
+type SupabaseServerClient = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
 /**
  * Shared change/trend/sparkline math, used by every domain fetcher
@@ -59,12 +66,13 @@ interface SteelHistoryRow { grade_id: number; city_id: number; price_per_ton: nu
 // ---------------------------------------------------------------
 // Gold
 // ---------------------------------------------------------------
-export async function getGoldRates(): Promise<GoldCityRate[]> {
-  const supabase = await createSupabaseServerClient();
-  const [cities, karats, { data: currentData, error: currentErr }, { data: historyData, error: historyErr }] =
+async function fetchGoldRates(
+  supabase: SupabaseServerClient,
+  cities: CityRow[],
+  karats: GoldKaratRow[]
+): Promise<GoldCityRate[]> {
+  const [{ data: currentData, error: currentErr }, { data: historyData, error: historyErr }] =
     await Promise.all([
-      getCities(),
-      getGoldKarats(),
       supabase.from("current_gold_rates").select("*"),
       supabase
         .from("gold_rates")
@@ -110,15 +118,61 @@ export async function getGoldRates(): Promise<GoldCityRate[]> {
     });
 }
 
+/** Fresh (per-request) gold board — the original reader, kept for
+ * any caller that must see the very latest committed row. */
+export async function getGoldRates(): Promise<GoldCityRate[]> {
+  const supabase = await createSupabaseServerClient();
+  const [cities, karats] = await Promise.all([getCities(), getGoldKarats()]);
+  return fetchGoldRates(supabase, cities, karats);
+}
+
+/**
+ * Shared cached gold board — the reader the public pages use.
+ *
+ * WHY: home and /gold both render per request from the
+ * `current_gold_rates` materialized view, which only changes when
+ * pg_cron refreshes it (every 3 minutes) or the feed refreshes it
+ * after a write. Two renders straddling a refresh therefore showed
+ * two different boards — on 4 Dec 2026 the home page showed
+ * Karachi 24K at Rs 376,000 while /gold showed Rs 384,200 at the
+ * same time. Caching the board once, under one tag, means every
+ * page renders from the SAME snapshot: the board changes only when
+ * a writer invalidates the tag (feed route, admin approve) or the
+ * 180s safety-net revalidate elapses — never mid-way through a
+ * visitor's navigation. The reader uses the cookie-free anon
+ * client, because dynamic APIs like `cookies()` are forbidden
+ * inside a cached function.
+ */
+export const getCachedGoldRates = unstable_cache(
+  async (): Promise<GoldCityRate[]> => {
+    const supabase = createSupabaseAnonClient();
+    const [{ data: citiesData, error: citiesErr }, { data: karatsData, error: karatsErr }] =
+      await Promise.all([
+        supabase.from("cities").select("*").order("display_order"),
+        supabase.from("gold_karats").select("*"),
+      ]);
+    if (citiesErr) throw citiesErr;
+    if (karatsErr) throw karatsErr;
+    return fetchGoldRates(
+      supabase,
+      (citiesData ?? []) as CityRow[],
+      (karatsData ?? []) as GoldKaratRow[]
+    );
+  },
+  ["gold-rates"],
+  { tags: ["gold-rates"], revalidate: 180 }
+);
+
 // ---------------------------------------------------------------
 // Silver
 // ---------------------------------------------------------------
-export async function getSilverRates(): Promise<SilverCityRate[]> {
-  const supabase = await createSupabaseServerClient();
-  const [cities, purities, { data: currentData, error: currentErr }, { data: historyData, error: historyErr }] =
+async function fetchSilverRates(
+  supabase: SupabaseServerClient,
+  cities: CityRow[],
+  purities: SilverPurityRow[]
+): Promise<SilverCityRate[]> {
+  const [{ data: currentData, error: currentErr }, { data: historyData, error: historyErr }] =
     await Promise.all([
-      getCities(),
-      getSilverPurities(),
       supabase.from("current_silver_rates").select("*"),
       supabase
         .from("silver_rates")
@@ -160,6 +214,39 @@ export async function getSilverRates(): Promise<SilverCityRate[]> {
       };
     });
 }
+
+/** Fresh (per-request) silver board — see getGoldRates. */
+export async function getSilverRates(): Promise<SilverCityRate[]> {
+  const supabase = await createSupabaseServerClient();
+  const [cities, purities] = await Promise.all([getCities(), getSilverPurities()]);
+  return fetchSilverRates(supabase, cities, purities);
+}
+
+/**
+ * Shared cached silver board — same fix as gold (see
+ * getCachedGoldRates): home showed silver 999 at Rs 4,400 while
+ * /silver showed Rs 4,600 at the same moment on 4 Dec 2026, for
+ * the same straddled-refresh reason.
+ */
+export const getCachedSilverRates = unstable_cache(
+  async (): Promise<SilverCityRate[]> => {
+    const supabase = createSupabaseAnonClient();
+    const [{ data: citiesData, error: citiesErr }, { data: puritiesData, error: puritiesErr }] =
+      await Promise.all([
+        supabase.from("cities").select("*").order("display_order"),
+        supabase.from("silver_purities").select("*"),
+      ]);
+    if (citiesErr) throw citiesErr;
+    if (puritiesErr) throw puritiesErr;
+    return fetchSilverRates(
+      supabase,
+      (citiesData ?? []) as CityRow[],
+      (puritiesData ?? []) as SilverPurityRow[]
+    );
+  },
+  ["silver-rates"],
+  { tags: ["silver-rates"], revalidate: 180 }
+);
 
 // ---------------------------------------------------------------
 // Currency

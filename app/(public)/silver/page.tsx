@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/card";
 import { DeltaBadge } from "@/components/shared/delta-badge";
 import { WatchlistButton } from "@/components/shared/watchlist-button";
 import { formatPKR } from "@/lib/utils";
-import { getSilverRates, computeLastUpdatedLabel } from "@/lib/data/rates";
+import { getCachedSilverRates, computeLastUpdatedLabel } from "@/lib/data/rates";
 import { getComparison } from "@/lib/data/history";
 import { getSilverPurities, getCities } from "@/lib/data/reference";
 import { silverFAQs } from "@/lib/faq-content";
@@ -25,9 +25,14 @@ export const metadata: Metadata = {
   },
 };
 
+// Force-dynamic: same reason as the gold page — the silver board is
+// read through the shared cached reader (getCachedSilverRates),
+// which never touches `cookies()`.
+export const dynamic = "force-dynamic";
+
 export default async function SilverRatesPage() {
   try {
-  const silverRates = await getSilverRates();
+  const silverRates = await getCachedSilverRates();
 
   if (silverRates.length === 0) {
     return (

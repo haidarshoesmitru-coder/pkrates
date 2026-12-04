@@ -25,7 +25,6 @@ interface CookieToSet {
  */
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
-
   return createServerClient<Database>(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -44,6 +43,35 @@ export async function createSupabaseServerClient() {
             // can't be mutated — safe to ignore since middleware
             // (once auth exists) is what actually refreshes sessions.
           }
+        },
+      },
+    }
+  );
+}
+
+/**
+ * Cookie-free anon client for cross-request cached reads
+ * (`unstable_cache` in lib/data/rates.ts). It uses the SAME anon
+ * key and the SAME RLS rules as createSupabaseServerClient — the
+ * only difference is that it never touches `next/headers` cookies,
+ * so it can run inside a cached function, where dynamic APIs like
+ * `cookies()` are forbidden and would throw at runtime.
+ *
+ * Use this ONLY for public, cacheable reads (the gold/silver
+ * boards). Anything user-specific or admin-only keeps using
+ * createSupabaseServerClient.
+ */
+export function createSupabaseAnonClient() {
+  return createServerClient<Database>(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return [];
+        },
+        setAll() {
+          // No session to persist for an anonymous cached read.
         },
       },
     }

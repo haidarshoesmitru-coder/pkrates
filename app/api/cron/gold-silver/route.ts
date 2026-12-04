@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const GRAMS_PER_TOLA = 11.6638038;
@@ -203,6 +204,16 @@ export async function GET(request: Request) {
 
   await supabase.rpc("refresh_current_rate_view", { view_name: "current_gold_rates" } as never);
   await supabase.rpc("refresh_current_rate_view", { view_name: "current_silver_rates" } as never);
+
+  // The public pages read gold/silver through ONE shared cached
+  // board (getCachedGoldRates / getCachedSilverRates in
+  // lib/data/rates.ts). Without this, the next render of every page
+  // would keep serving the pre-write board for up to 180s — and
+  // renders straddling the refresh would again disagree with each
+  // other, the exact bug this fixes. Invalidate only the boards
+  // that actually changed, so an unchanged metal keeps its cache.
+  if (goldInserts.length > 0) revalidateTag("gold-rates");
+  if (silverInserts.length > 0) revalidateTag("silver-rates");
 
   return NextResponse.json({
     goldInserted: goldInserts.length,
