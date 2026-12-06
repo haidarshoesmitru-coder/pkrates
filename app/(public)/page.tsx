@@ -18,7 +18,7 @@ import {
 } from "@/lib/data/rates";
 import { getComparison } from "@/lib/data/history";
 import { getPrizeBondDraws } from "@/lib/data/prize-bonds";
-import { getActiveSources, getGoldKarats, getCities } from "@/lib/data/reference";
+import { getActiveSources, getGoldKarats, getSilverPurities, getCities } from "@/lib/data/reference";
 import { computeMarketSentiment } from "@/lib/data/sentiment";
 import { CATEGORY_META } from "@/lib/categories-static";
 import { formatPKR } from "@/lib/utils";
@@ -36,11 +36,11 @@ export default async function HomePage() {
   const [
     goldRates, silverRates, currencyRates, fuelPrices, cryptoRates,
     cementRates, steelRates, prizeBondDraws, goldHistoryByRange,
-    activeSources, karats, cities,
+    activeSources, karats, silverPurities, cities,
   ] = await Promise.all([
     getCachedGoldRates(), getCachedSilverRates(), getCurrencyRates("open_market"), getFuelPrices(), getCryptoRates(),
     getCementRates(), getSteelRates(), getPrizeBondDraws(), getGoldHistoryByRange(),
-    getActiveSources(), getGoldKarats(), getCities(),
+    getActiveSources(), getGoldKarats(), getSilverPurities(), getCities(),
   ]);
 
   const lastUpdated = computeLastUpdatedLabel([
@@ -73,7 +73,7 @@ export default async function HomePage() {
     karachiGold && {
       id: "overview-gold-24k-karachi", icon: Coins, label: "Gold · 24K Karachi",
       value: `Rs ${formatPKR(karachiGold.karat24)}`, unit: "per tola",
-      percent: karachiGold.changePercent, trend: karachiGold.trend, sparkline: karachiGold.sparkline, accent: "text-gold-500",
+      percent: goldComparison.vsYesterday.percent, trend: goldComparison.vsYesterday.trend, sparkline: karachiGold.sparkline, accent: "text-gold-500",
     },
     currencyRates[0] && {
       id: "overview-usd-pkr", icon: Banknote, label: "USD / PKR · Interbank",
@@ -93,7 +93,7 @@ export default async function HomePage() {
   ].filter((x): x is NonNullable<typeof x> => Boolean(x));
 
   const tickerItems = [
-    karachiGold && { label: "Gold 24K (Karachi)", value: `Rs ${formatPKR(karachiGold.karat24)}`, percent: karachiGold.changePercent, trend: karachiGold.trend },
+    karachiGold && { label: "Gold 24K (Karachi)", value: `Rs ${formatPKR(karachiGold.karat24)}`, percent: goldComparison.vsYesterday.percent, trend: goldComparison.vsYesterday.trend },
     currencyRates[0] && { label: "USD / PKR", value: formatPKR(currencyRates[0].interbankSell, { decimals: 2 }), percent: currencyRates[0].changePercent, trend: currencyRates[0].trend },
     fuelPrices[0] && { label: "Petrol", value: `Rs ${formatPKR(fuelPrices[0].pricePerLiter, { decimals: 2 })}`, percent: fuelPrices[0].changePercent, trend: fuelPrices[0].trend },
     cryptoRates[0] && { label: "Bitcoin (BTC)", value: `Rs ${(cryptoRates[0].pricePkr / 1_000_000).toFixed(1)}M`, percent: cryptoRates[0].changePercent, trend: cryptoRates[0].trend },
@@ -104,7 +104,7 @@ export default async function HomePage() {
 
   const gbp = currencyRates.find((c) => c.code === "GBP");
   const movers: Mover[] = [
-    karachiGold && { category: "Gold" as const, label: `Gold 24K — ${karachiGold.city}`, sublabel: "Per tola", changePercent: karachiGold.changePercent, changeAmount: `Rs ${formatPKR(karachiGold.karat24)}`, trend: karachiGold.trend },
+    karachiGold && { category: "Gold" as const, label: `Gold 24K — ${karachiGold.city}`, sublabel: "Per tola", changePercent: goldComparison.vsYesterday.percent, changeAmount: `Rs ${formatPKR(karachiGold.karat24)}`, trend: goldComparison.vsYesterday.trend },
     cryptoRates[0] && { category: "Crypto" as const, label: `${cryptoRates[0].name} (${cryptoRates[0].symbol})`, sublabel: "Priced in PKR", changePercent: cryptoRates[0].changePercent, changeAmount: `Rs ${formatPKR(cryptoRates[0].pricePkr, { decimals: cryptoRates[0].pricePkr < 1000 ? 2 : 0 })}`, trend: cryptoRates[0].trend },
     steelRates[0] && { category: "Steel" as const, label: `${steelRates[0].grade} Saria — ${steelRates[0].city}`, sublabel: "Per ton", changePercent: steelRates[0].changePercent, changeAmount: `Rs ${formatPKR(steelRates[0].pricePerTon)}`, trend: steelRates[0].trend },
     gbp && { category: "Currency" as const, label: "GBP / PKR", sublabel: "Interbank sell", changePercent: gbp.changePercent, changeAmount: `Rs ${formatPKR(gbp.interbankSell, { decimals: 2 })}`, trend: gbp.trend },
@@ -113,7 +113,7 @@ export default async function HomePage() {
   ].filter((x): x is Mover => Boolean(x));
 
   const { signals, overallScore } = computeMarketSentiment([
-    { category: "Gold", changePercent: karachiGold?.changePercent ?? 0 },
+    { category: "Gold", changePercent: goldComparison.vsYesterday.percent },
     { category: "Currency", changePercent: currencyRates[0]?.changePercent ?? 0 },
     { category: "Petrol", changePercent: fuelPrices[0]?.changePercent ?? 0 },
     { category: "Crypto", changePercent: cryptoRates[0]?.changePercent ?? 0, volatilityHint: true },
@@ -121,9 +121,27 @@ export default async function HomePage() {
   ]);
 
   const karachiSilver = silverRates.find((r) => r.city === "Karachi") ?? silverRates[0];
+  // Home gold/silver cards show the vs-yesterday change (same calendar-day
+  // comparison the detail pages use). The stored row's changePercent instead
+  // compares against the last DIFFERENT publish, so a rate published days
+  // ago keeps showing its old jump (silver showed +4.35% on 6 Dec although
+  // it was unchanged vs yesterday). Gold uses the goldComparison fetched
+  // above; silver gets the same treatment here.
+  const fine999Id = silverPurities.find((p) => p.label === "999 Fine")?.id;
+  const silverComparison = silverRates.length
+    ? await getComparison(
+        "silver_rates", "rate_per_tola",
+        { purity_id: fine999Id ?? -1, city_id: karachiId ?? -1, status: "published" },
+        karachiSilver.fine999
+      )
+    : {
+        vsYesterday: { amount: 0, percent: 0, trend: "flat" as TrendDirection },
+        vsLastWeek: { amount: 0, percent: 0, trend: "flat" as TrendDirection },
+        vsLastMonth: { amount: 0, percent: 0, trend: "flat" as TrendDirection },
+      };
   const liveHeadline: Record<string, { value: string; trend: TrendDirection; percent: number }> = {
-    gold: karachiGold ? { value: formatPKR(karachiGold.karat24), trend: karachiGold.trend, percent: karachiGold.changePercent } : { value: "—", trend: "flat", percent: 0 },
-    silver: karachiSilver ? { value: formatPKR(karachiSilver.fine999), trend: karachiSilver.trend, percent: karachiSilver.changePercent } : { value: "—", trend: "flat", percent: 0 },
+    gold: karachiGold ? { value: formatPKR(karachiGold.karat24), trend: goldComparison.vsYesterday.trend, percent: goldComparison.vsYesterday.percent } : { value: "—", trend: "flat", percent: 0 },
+    silver: karachiSilver ? { value: formatPKR(karachiSilver.fine999), trend: silverComparison.vsYesterday.trend, percent: silverComparison.vsYesterday.percent } : { value: "—", trend: "flat", percent: 0 },
     currency: currencyRates[0] ? { value: formatPKR(currencyRates[0].interbankSell, { decimals: 2 }), trend: currencyRates[0].trend, percent: currencyRates[0].changePercent } : { value: "—", trend: "flat", percent: 0 },
     petrol: fuelPrices[0] ? { value: formatPKR(fuelPrices[0].pricePerLiter, { decimals: 2 }), trend: fuelPrices[0].trend, percent: fuelPrices[0].changePercent } : { value: "—", trend: "flat", percent: 0 },
     crypto: cryptoRates[0] ? { value: `${(cryptoRates[0].pricePkr / 1_000_000).toFixed(1)}M`, trend: cryptoRates[0].trend, percent: cryptoRates[0].changePercent } : { value: "—", trend: "flat", percent: 0 },
